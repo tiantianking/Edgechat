@@ -1,5 +1,5 @@
 import { dispatchAuthInvalid, getStoredToken } from './auth-storage.js';
-import { getEdgeChatServerOrigin, resolveServerUrl } from './capacitor-platform.ts';
+import { getEdgeChatServerOrigin, isCapacitorAndroid, resolveServerUrl } from './capacitor-platform.ts';
 import { t } from './i18n.js';
 import { localizedError, localizeErrorMessage } from './localized-error.js';
 import { getRuntimeFileUrl, isDemoMode, requestRuntime } from './runtime.js';
@@ -59,6 +59,11 @@ async function request(path, options = {}) {
 }
 
 export default {
+  loginVerification() { return request('/auth/verification'); },
+  adminLoginVerification() { return request('/admin/login-verification'); },
+  saveAdminLoginVerification(body) {
+    return request('/admin/login-verification', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+  },
   authorization() { return request('/me/authorization'); },
   rbacRoles(offset = 0) { return request(`/admin/rbac/roles?offset=${offset}`); },
   rbacPermissions() { return request('/admin/rbac/permissions'); },
@@ -69,6 +74,9 @@ export default {
   unprotectUser(id, expectedAuthzVersion) { return request(`/admin/rbac/users/${id}/unprotect`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: { expectedAuthzVersion } }); },
   adminAudit(offset = 0) { return request(`/admin/audit?offset=${offset}`); },
   adminStorage() { return request('/admin/storage'); },
+  saveUploadLimit(bytes) {
+    return request('/admin/storage/limit', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: { bytes } });
+  },
   callConfig(roomId) {
     return request(`/calls/${roomId}/config`, { signal: AbortSignal.timeout(10000) });
   },
@@ -112,10 +120,10 @@ export default {
     });
   },
   session() {
-    return request('/auth/session');
+    return request('/auth/session', { signal: AbortSignal.timeout(10000) });
   },
   getSite() {
-    return request('/site');
+    return request('/site', { signal: AbortSignal.timeout(10000) });
   },
   changePassword(payload) {
     return request('/auth/change-password', {
@@ -233,7 +241,15 @@ export default {
   unblockUser(userId) {
     return request(`/users/${Number(userId)}/block`, { method: 'DELETE' });
   },
-  uploadFile(file) {
+  async uploadFile(file) {
+    if (!isDemoMode && !isCapacitorAndroid && globalThis.crypto?.subtle) {
+      const options = await request('/uploads/options');
+      if (file.size > options.maxBytes) throw new Error(localizeErrorMessage(`文件大小不能超过 ${Math.round(options.maxBytes / 1048576)}MB`));
+      if (options.publicKey) {
+        const { uploadDirect } = await import('./direct-upload.ts');
+        return uploadDirect(file, options, request);
+      }
+    }
     const form = new FormData();
     form.append('file', file);
     return request('/upload', {

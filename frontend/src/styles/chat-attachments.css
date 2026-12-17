@@ -50,6 +50,10 @@
   height: 360px;
 }
 
+.message-attachment__pdf-download {
+  margin-top: 8px;
+}
+
 .message-attachment--audio {
   width: min(310px, 68vw);
 }
@@ -71,8 +75,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--site-brand, #008069);
-  color: #fff;
+  background: var(--site-action-bg, #008069);
+  color: var(--site-on-action, #fff);
   cursor: pointer;
 }
 

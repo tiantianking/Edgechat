@@ -907,8 +907,8 @@ onBeforeUnmount(() => {
 	gap: 6px;
 	padding: 0 12px;
 	border-radius: 22px;
-	background: var(--chat-accent);
-	color: var(--chat-paper);
+	background: var(--site-action-bg, var(--chat-accent));
+	color: var(--site-on-action, var(--chat-paper));
 	font: inherit;
 	font-size: 14px;
 	font-weight: 600;
@@ -917,7 +917,7 @@ onBeforeUnmount(() => {
 }
 
 .composer-send:hover:not(:disabled) {
-	background: var(--chat-accent-hover);
+	background: var(--site-action-hover, var(--chat-accent-hover));
 }
 
 .composer-btn:active:not(:disabled) {
@@ -925,7 +925,7 @@ onBeforeUnmount(() => {
 }
 
 .composer-send:active:not(:disabled) {
-	background: var(--chat-accent-pressed);
+	background: var(--site-action-pressed, var(--chat-accent-pressed));
 }
 
 .composer-btn:focus-visible,

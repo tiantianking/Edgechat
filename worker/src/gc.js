@@ -1,8 +1,8 @@
 import { hardDeleteChannels } from "./data/channel-deletion.ts";
 import { classifyStoredSiteIcon } from "./site-icon.js";
-import { deleteStoredFile } from './file-storage.js';
+import { getFileStorage } from "./storage/index.ts";
 
-const DEFAULT_MESSAGE_RETENTION_DAYS = 7;
+const DEFAULT_MESSAGE_RETENTION_DAYS = 30;
 const DEFAULT_SOFT_DELETE_RETENTION_DAYS = 60;
 const DEFAULT_BATCH_SIZE = 90;
 const DEFAULT_MAX_BATCHES_PER_RUN = 20;
@@ -331,7 +331,7 @@ async function processR2Rows(env, config, summary, rows, siteIconKey, budget) {
 		budget.spend({ r2Operations: 1 });
 		progressed = true;
 		try {
-			await deleteStoredFile(env, key);
+			await getFileStorage(env).delete(key);
 			const completed = await completeR2Delete(env.DB, key, budget);
 			if (!completed) {
 				budget.markExhausted();

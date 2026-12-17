@@ -1,9 +1,9 @@
 <div align="center">
   <img src="Edgechat.jpg" alt="EdgeChat" width="640" />
 
-  <h3>Your own chat space, without starting by maintaining a server.</h3>
-  <p>Open-source, self-hosted team chat running on Cloudflare</p>
-  <p>Real-time group chats and DMs · Two-way Telegram bridging · Voice and files · Server-side encryption for messages and attachments</p>
+  <h2>The Cloudflare chat room that’s “way ahead”</h2>
+  <p>Open source and self-hosted. Run your own chat space without maintaining a server.</p>
+  <p>Real-time group chats and DMs · Two-way Telegram bridging · Voice and files · Encrypted message and attachment storage</p>
 
   <p>
     <img src="https://img.shields.io/github/license/aozorae/Edgechat?style=flat-square&color=blue" alt="license" />
@@ -20,6 +20,10 @@
     <a href="https://edgechat-demo.wcjxxgaq.workers.dev">Live Demo</a> ·
     <a href="https://echat.azora.top/">Documentation</a> ·
     <a href="https://t.me/EdgeChatlounge">Telegram Community</a>
+  </p>
+
+  <p>
+    <a href="https://trendshift.io/repositories/140939?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140939" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140939/daily?language=JavaScript" alt="aozorae%2FEdgechat | Trendshift" width="250" height="55" /></a>
   </p>
 </div>
 
@@ -125,20 +129,21 @@ This suits teams and communities that already have Telegram groups but also need
 ### 🔌 Connections and Extensions
 
 - Administrator-configured two-way Telegram bridging for public and private groups, including voice message synchronization.
-- Members can connect the configured Telegram bot in Settings to receive direct-message and group-mention alerts while the site is closed. Each alert type can be disabled independently; alerts do not include message bodies.
+- Members can connect the configured Telegram bot in Settings to receive the first 8 characters of DMs and group mentions with a link to EdgeChat. Use `/chats`, tap an existing DM contact, and reply to the prompt to send text without memorizing user IDs. Each alert type can be disabled independently.
 - WebMCP site tools: in compatible client environments, provides login, conversation queries, message reading, sending, and related capabilities.
 
 ## Privacy and Encryption
 
-EdgeChat uses AES-256-GCM server-side encryption at rest for **newly written message bodies and newly uploaded attachments**. Historical plaintext data remains unchanged; reads support both new and old data, and deployment or background jobs do not perform a bulk encryption backfill.
+EdgeChat is for people who deploy and run their own chat rooms. **You control the site, chat data, and encryption keys** in your own account, without relying on the EdgeChat project to host your messages. You decide whom to invite, which conversations members can access, and how to manage and audit your instance.
 
-The admin console does not provide an entry point for viewing group or direct-message bodies, but administrators can still view aggregate statistics such as message counts.
+- **Encrypt new messages and attachments before storage**: New message bodies and uploads are encrypted with AES-256-GCM. The Worker encrypts message bodies; when browser direct uploads are enabled, the browser encrypts attachments before uploading them.
+- **Manage server-side keys separately**: Keys are stored in your Worker Secrets. A database or storage copy alone cannot reveal encrypted content without the corresponding keys. GitHub Actions configures the server-side keys automatically, and incremental rotation preserves access to older ciphertext.
+- **Manage and audit your own instance**: Control access with invitations, user groups, and conversation permissions. The admin console lets you manage members and see operational statistics. Operators with the appropriate server-side access can audit instance data, including accessing chat content when needed; the default admin console does not provide a message-body viewer or search tool.
+
+This is application-layer encryption at rest, not end-to-end encryption. Metadata such as accounts, conversation relationships, timestamps, and filenames is outside its scope. Existing plaintext is not automatically encrypted.
 
 > [!NOTE]
-> **This is server-side encryption, not end-to-end encryption.**
-> The Worker decrypts content after checking session permissions. The Cloudflare runtime and the party holding the keys must still be trusted. The absence of a message-viewing entry point in the admin console does not mean that the deployer is technically unable to access the content.
->
-> When Telegram bridging is enabled, relayed messages also enter the corresponding Telegram conversation.
+> Group bridging still synchronizes full messages to Telegram. Private alerts send only the first 8 Unicode characters and a conversation link without login credentials; attachment names stay hidden. Previews remain plaintext, short messages may appear in full, and previously sent full-text copies are not recalled. EdgeChat storage remains encrypted. Disconnect the bot to disable both notifications and DM sending.
 
 <details>
 <summary><strong>Key Management and Rotation</strong></summary>
@@ -157,7 +162,7 @@ To specify a key manually, create a GitHub Repository Secret named `EDGECHAT_ENC
 
 The first deployment adopts this value directly.
 
-To enable automatic incremental rotation for an existing Worker, manually run `Deploy Worker` and check `rotate_encryption_key`. The workflow adds only one versioned key Secret and switches the active key ID to the new version; all old Secrets and the old JSON keyring remain unchanged. New messages use the new key, while old ciphertext continues to be decrypted with the key ID in its own envelope.
+To enable automatic incremental rotation for an existing Worker, manually run `00 Deploy Worker` and check `rotate_encryption_key`. The workflow adds only one versioned key Secret and switches the active key ID to the new version; all old Secrets and the old JSON keyring remain unchanged. New messages use the new key, while old ciphertext continues to be decrypted with the key ID in its own envelope.
 
 `apply_encryption_keyring` is a fallback manual override entry point. When using it, the Repository Secret must contain the complete JSON keyring. `keys` must retain every old key ID still referenced by historical ciphertext, then add the new key and update `activeKeyId`.
 
@@ -181,13 +186,25 @@ See [TECHNICAL.md](TECHNICAL.md) for more implementation details.
 
 ## Deployment
 
+Native R2 remains the default with unchanged setup. A single optional Secret enables [custom S3-compatible storage](docs/s3-storage.md#english), without a public bucket or browser CORS.
+
 **First login: there is no default administrator password or public sign-up; the schema SQL does not create accounts.** For Actions, configure `EDGECHAT_ADMIN_USERNAME` / `EDGECHAT_ADMIN_PASSWORD` Repository Secrets. For manual deployment, generate and apply the administrator SQL. See [first administrator setup](docs/admin-bootstrap.md#english) for commands and missing-credential recovery. Administrators can then create users or registration invitations.
+
+The deployment template disables persisted Worker logs, traces, Issues, and Workers Logpush by default. See [logging and billing](docs/observability.md#logging-and-billing) for manual upgrades, bucket settings, and live debugging.
 
 ### Automatic Deployment with GitHub Actions
 
+Forgot the administrator password? Update the repository's `EDGECHAT_ADMIN_PASSWORD` Secret and rerun `00 Deploy Worker`. Every deployment uses that Secret: a changed password invalidates old sessions, while an unchanged password preserves them. It never promotes or unbans accounts. See [administrator setup and recovery](docs/admin-bootstrap.md#english).
+
+Messages are retained for **30 days** by default, then automatically deleted in batches by daily cleanup. Set `MESSAGE_RETENTION_DAYS` to customize this period. Existing explicit settings remain effective after upgrades; deleted messages cannot be restored.
+
 Using the GitHub Actions workflow included in the repository is recommended for deployment and subsequent updates. `Sync Upstream` checks twice daily, merges upstream releases marked with the `EdgeChat-Update: stable` / `security` commit trailer, and explicitly dispatches deployment. See the [update guide](https://echat.azora.top/en/guide/updating-fork) for setup and token permissions, and the [deployment guide](https://echat.azora.top/en/guide/actions-deploy) for `MESSAGE_RETENTION_DAYS`.
 
-After completing the Cloudflare authorization and repository configuration described in the documentation, you can manually run `Deploy Worker`, or trigger deployment by pushing code to the `master` or `main` branch. The workflow file is `.github/workflows/deploy-worker.yml`.
+After forking, open **Actions** in your own repository, enable workflows when GitHub prompts you, then select **`00 Deploy Worker`** near the top of the list and click **`Run workflow`**. The `00` prefix is inherited by forks for default name sorting; it does not depend on upstream pin settings. No other workflow is needed to deploy the site.
+
+After completing the Cloudflare authorization and repository configuration described in the documentation, you can manually run `00 Deploy Worker`, or trigger deployment by pushing code to the `master` or `main` branch. The workflow file is `.github/workflows/deploy-worker.yml`.
+
+Workers-native rate limiting is enabled by default. Optional Cloudflare Turnstile login verification is off by default and can be enabled under Admin → Integrations → Login Verification. See [configuration and client compatibility](docs/login-verification.md) for Secrets and manual deployment bindings.
 
 **[Quick Start](https://echat.azora.top/guide/getting-started.html) · [GitHub Actions Deployment Guide](https://echat.azora.top/guide/actions-deploy.html)**
 
@@ -216,7 +233,7 @@ The `capacitor/` client bundles the Vue Web UI in its APK and uses a small amoun
 
 Room offline database, WorkManager Outbox, and FCM are not currently included; when the app stops receiving messages, background instant notifications are not guaranteed.
 
-The native `android/` Kotlin + Jetpack Compose client is temporarily deprecated and is no longer the default distribution. Its source, API v1 contract, and separate CI are temporarily retained.
+The legacy Jetpack Compose client has been retired. The server continues to provide `/api/v1`.
 
 See the [Android client documentation](https://echat.azora.top/guide/android.html) for complete details.
 
@@ -291,7 +308,6 @@ Edgechat/
 │  ├─ migrations/        # Database migrations
 │  └─ src/               # APIs, authentication, and Durable Objects
 ├─ capacitor/            # Web UI-based Android client
-├─ android/              # Temporarily retained native Android client
 ├─ .github/workflows/    # Automated deployment and CI
 ├─ wrangler.toml
 ├─ wrangler.demo.toml

@@ -14,12 +14,16 @@ import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/ui.css';
 import './styles/color-themes.css';
-import { initLiquidGlass } from './liquid-glass.js';
+import './styles/visual-effects.css';
+import { initLiquidGlass } from './liquid-glass.ts';
+import { initVisualEffects } from './visual-effects.ts';
 import { initializeI18n } from './i18n.js';
 import { parseNotificationRoomTarget, takeNotificationRoomTarget } from './notification-target.js';
 import { installChunkLoadRecovery } from './chunk-load.ts';
 
 installChunkLoadRecovery(window);
+// 挂载页面前应用偏好，避免低特效用户先看到一帧完整玻璃效果。
+const disposeVisualEffects = initVisualEffects();
 
 // 点击通知后新打开的窗口从 URL 恢复会话；登录后聊天页也能消费这个目标。
 const isCapacitorNative = Capacitor.isNativePlatform();
@@ -30,7 +34,7 @@ if (initialNotificationTarget) queueNativeRoomTarget(initialNotificationTarget);
 // 仅在浏览器支持且非 Capacitor 原生环境下注册。
 if ('serviceWorker' in navigator && !isCapacitorNative) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
+    navigator.serviceWorker.register('/sw.js', { type: 'module' }).catch(() => {
       // 注册失败不影响应用功能，忽略即可。
     });
   });
@@ -52,8 +56,14 @@ if (customBg) {
   document.body.style.background = customBg;
 }
 
-initializeI18n().then(() => store.initialize()).finally(() => {
+initializeI18n().finally(() => {
+  void store.initialize();
   const app = createApp(App);
+  const disposeLiquidGlass = initLiquidGlass();
+  app.onUnmount(() => {
+    disposeLiquidGlass();
+    disposeVisualEffects();
+  });
   app.use(router);
   app.mount('#app');
   if (typeof document.modelContext?.registerTool === 'function') {
@@ -68,6 +78,4 @@ initializeI18n().then(() => store.initialize()).finally(() => {
     }
   });
 
-  // 初始化 Liquid Glass 效果
-  setTimeout(initLiquidGlass, 100);
 });

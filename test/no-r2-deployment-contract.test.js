@@ -21,7 +21,7 @@ test('upload path and composer preserve Durable Object fallback and browser comp
   const queue = source('frontend/src/composables/useAttachmentQueue.js');
   const composer = source('frontend/src/components/chat/MessageComposer.vue');
   assert.match(upload, /hasFileStorage\(c\.env\)/);
-  assert.match(upload, /putStoredFile\(env, key, encryptedFile/);
+  assert.match(upload, /storage\.put\(key, encryptedFile/);
   assert.match(queue, /compressImageForUpload\(entry\.file\)/);
   assert.match(composer, /accept="image\/\*"/);
 });

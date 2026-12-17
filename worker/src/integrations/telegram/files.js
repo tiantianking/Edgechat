@@ -4,8 +4,11 @@ import {
 	sanitizeFilename,
 } from "../../attachment-metadata.js";
 import { decryptAttachment, encryptAttachment } from "../../encryption.js";
-import { deleteStoredFile, getStoredFile, hasFileStorage, putStoredFile } from "../../file-storage.js";
 import { downloadTelegramFile, getTelegramFile } from "./client.js";
+import { getFileStorage } from "../../storage/index.ts";
+import { proxyCeiling } from "../../storage/direct-config.ts";
+import { isDirectFile, serveDirectFile } from "../../storage/direct-read.ts";
+import { getUploadedFileMetadata } from "../../data/uploaded-files.js";
 
 export const TELEGRAM_BRIDGE_FILE_LIMIT = 16 * 1024 * 1024;
 export const TELEGRAM_FILE_SKIP_REASON = Object.freeze({
@@ -21,7 +24,7 @@ function telegramObjectKey({ telegramChatId, telegramMessageId, filename }) {
 }
 
 function telegramFileLimit(env) {
-	const configured = Number(env.MAX_FILE_SIZE || TELEGRAM_BRIDGE_FILE_LIMIT);
+	const configured = proxyCeiling(env);
 	return Math.min(TELEGRAM_BRIDGE_FILE_LIMIT, Number.isFinite(configured) ? configured : TELEGRAM_BRIDGE_FILE_LIMIT);
 }
 
@@ -32,7 +35,8 @@ export async function importTelegramAttachment(env, {
 	attachment,
 }) {
 	if (!attachment) return { attachment: null, skipReason: null };
-	if (!hasFileStorage(env)) {
+	const storage = getFileStorage(env);
+	if (!storage) {
 		return {
 			attachment: null,
 			skipReason: TELEGRAM_FILE_SKIP_REASON.STORAGE_UNAVAILABLE,
@@ -58,7 +62,7 @@ export async function importTelegramAttachment(env, {
 	const key = telegramObjectKey({ telegramChatId, telegramMessageId, filename: name });
 	// Telegram 只负责传输，正式附件在进入消息前即转换为 EdgeChat 自有加密对象。
 	const encrypted = await encryptAttachment(env, bytes, key);
-	await putStoredFile(env, key, encrypted, {
+	await storage.put(key, encrypted, {
 		httpMetadata: { contentType: type, cacheControl: FILE_RESPONSE_CACHE_CONTROL },
 		customMetadata: { filename: name, edgechatEncryption: "v1", source: "telegram" },
 	});
@@ -88,26 +92,37 @@ export async function loadEdgeChatAttachment(env, attachment) {
 	if (Number(attachment.size) > fileLimit) {
 		return { file: null, skipReason: TELEGRAM_FILE_SKIP_REASON.TOO_LARGE };
 	}
-	if (!hasFileStorage(env)) {
+	const storage = getFileStorage(env);
+	if (!storage) {
 		return {
 			file: null,
 			skipReason: TELEGRAM_FILE_SKIP_REASON.STORAGE_UNAVAILABLE,
 		};
 	}
-	const object = await getStoredFile(env, attachment.key);
-	if (!object) {
-		return { file: null, skipReason: TELEGRAM_FILE_SKIP_REASON.NOT_FOUND };
+	let bytes;
+	if (isDirectFile(attachment.key)) {
+		const meta = await getUploadedFileMetadata(env.DB, attachment.key);
+		if (!meta) return { file: null, skipReason: TELEGRAM_FILE_SKIP_REASON.NOT_FOUND };
+		if (meta.size > fileLimit) return { file: null, skipReason: TELEGRAM_FILE_SKIP_REASON.TOO_LARGE };
+		const response = await serveDirectFile(env, attachment.key, meta, new Request('https://internal/'), 'attachment');
+		if (!response.ok) return { file: null, skipReason: TELEGRAM_FILE_SKIP_REASON.NOT_FOUND };
+		bytes = new Uint8Array(await response.arrayBuffer());
+	} else {
+		const object = await storage.get(attachment.key);
+		if (!object) {
+			return { file: null, skipReason: TELEGRAM_FILE_SKIP_REASON.NOT_FOUND };
+		}
+		bytes = (await decryptAttachment(env, await object.arrayBuffer(), attachment.key)).bytes;
 	}
-	const decrypted = await decryptAttachment(env, await object.arrayBuffer(), attachment.key);
-	if (decrypted.bytes.byteLength > fileLimit) {
+	if (bytes.byteLength > fileLimit) {
 		return { file: null, skipReason: TELEGRAM_FILE_SKIP_REASON.TOO_LARGE };
 	}
 	return {
 		file: {
-			bytes: decrypted.bytes,
+			bytes,
 			name: sanitizeFilename(attachment.name),
 				type: normalizeContentType(attachment.type) || "application/octet-stream",
-				size: decrypted.bytes.byteLength,
+				size: bytes.byteLength,
 				kind: attachment.kind,
 				durationMs: Number(attachment.durationMs || 0),
 			},
@@ -116,9 +131,11 @@ export async function loadEdgeChatAttachment(env, attachment) {
 }
 
 export async function deleteImportedTelegramAttachment(env, attachment) {
-	if (!attachment?.key || !hasFileStorage(env)) return;
+	if (!attachment?.key) return;
 	try {
-		await deleteStoredFile(env, attachment.key);
+		const storage = getFileStorage(env);
+		if (!storage) return;
+		await storage.delete(attachment.key);
 	} catch (error) {
 		console.warn(JSON.stringify({
 			message: "telegram orphan attachment delete failed",

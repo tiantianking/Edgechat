@@ -3,6 +3,22 @@ name = "cfchat"
 main = "worker/src/index.js"
 compatibility_date = "2026-04-05"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+logpush = false
+
+# 默认关闭持久化遥测，避免常规流量消耗账户共享的 Observability 额度。
+[observability]
+enabled = false
+redact_query_string = true
+
+[observability.logs]
+enabled = false
+invocation_logs = false
+
+[observability.traces]
+enabled = false
+
+[observability.issues]
+enabled = false
 
 [build]
 command = "npm run schema:generate"
@@ -25,6 +41,17 @@ ALLOWED_FILE_TYPES = "image/,audio/"
 MAX_FILE_SIZE = "1310720"
 FILE_STORAGE_BUDGET_BYTES = "3000000000"
 
+# 原生边缘计数不写 D1/KV；相同账户的其他应用应使用不同 namespace_id。
+[[ratelimits]]
+name = "LOGIN_RATE_LIMITER"
+namespace_id = "218401"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "API_RATE_LIMITER"
+namespace_id = "218402"
+simple = { limit = 120, period = 60 }
+
 [[d1_databases]]
 binding = "DB"
 # Legacy D1 resource name kept intentionally; do not rename without a data migration plan.
@@ -37,6 +64,7 @@ id = "YOUR_KV_NAMESPACE_ID_HERE"
 
 [[r2_buckets]]
 binding = "FILES"
+# 可选自定义 S3 只需 EDGECHAT_S3 Secret；原生 R2 用户无需更改此块，见 docs/s3-storage.md。
 # Legacy R2 bucket name kept intentionally; code/docs use Edgechat branding.
 bucket_name = "cfchat-files"
 

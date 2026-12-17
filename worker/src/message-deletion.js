@@ -1,7 +1,7 @@
 import { cleanupR2Keys } from "./gc.js";
 import { getMessageDeletionTarget, softDeleteMessage } from "./data/messages.js";
 import { authorizeMessageModeration } from "./room-access.js";
-import { hasFileStorage } from "./file-storage.js";
+import { hasFileStorage } from "./storage/index.ts";
 
 export class MessageDeletionError extends Error {
 	constructor(message) {
