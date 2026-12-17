@@ -70,4 +70,4 @@ export class FileStore {
 	}
 }
 
-export const FILE_STORE_LIMITS = Object.freeze({ maxStoredBytes: MAX_STORED_BYTES });
+export const FILE_STORE_LIMITS = Object.freeze({ maxStoredBytes: MAX_STORED_BYTES, maxUploadBytes: 1310720 });

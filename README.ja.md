@@ -1,9 +1,9 @@
 <div align="center">
   <img src="Edgechat.jpg" alt="EdgeChat" width="640" />
 
-  <h3>自分のチャットスペースを、サーバーの保守から始める必要はありません。</h3>
-  <p>Cloudflare を基盤としたオープンソースのセルフホスト型チームチャットシステム</p>
-  <p>リアルタイムのグループチャットとダイレクトメッセージ · Telegram 双方向ブリッジ · 音声とファイル · メッセージと添付ファイルのサーバーサイド暗号化</p>
+  <h2>「圧倒的に先を行く」Cloudflare チャットルーム</h2>
+  <p>サーバーを保守せずに、自分のチャットスペースを。オープンソースでセルフホスト。</p>
+  <p>リアルタイムのグループチャットと DM · Telegram 双方向ブリッジ · 音声とファイル · メッセージと添付ファイルの暗号化保存</p>
 
   <p>
     <img src="https://img.shields.io/github/license/aozorae/Edgechat?style=flat-square&color=blue" alt="license" />
@@ -20,6 +20,10 @@
     <a href="https://edgechat-demo.wcjxxgaq.workers.dev">オンラインデモ</a> ·
     <a href="https://echat.azora.top/">プロジェクトドキュメント</a> ·
     <a href="https://t.me/EdgeChatlounge">Telegram コミュニティ</a>
+  </p>
+
+  <p>
+    <a href="https://trendshift.io/repositories/140939?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140939" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140939/daily?language=JavaScript" alt="aozorae%2FEdgechat | Trendshift" width="250" height="55" /></a>
   </p>
 </div>
 
@@ -121,15 +125,16 @@ Telegram グループがすでにあり、同時に独立した Web チャット
 
 ## プライバシーと暗号化
 
-EdgeChat は**新たに書き込まれるメッセージ本文と新たにアップロードされる添付ファイル**に AES-256-GCM のサーバーサイド保存時暗号化を使用します。履歴の平文データはそのまま保持され、読み取り時には新旧データの両方に対応します。デプロイやバックグラウンドタスクで一括暗号化することはありません。
+EdgeChat は、自分でチャットルームをデプロイして運用する方向けです。**サイト、チャットデータ、暗号鍵は自分のアカウントで管理**でき、EdgeChat プロジェクトにメッセージを預ける必要はありません。誰を招待するか、メンバーがどの会話にアクセスできるか、インスタンスをどう運用・監査するかは、運用者が決めます。
 
-管理画面にはグループやダイレクトメッセージの本文を閲覧する入口はありませんが、メッセージ数などの集計統計は確認できます。
+- **新しいメッセージと添付ファイルは暗号化して保存**：新規メッセージの本文と新たにアップロードした添付ファイルは AES-256-GCM で暗号化されます。本文は Worker が、ブラウザーからの直接アップロードを有効にした場合の添付ファイルはブラウザーが暗号化します。
+- **サーバー側の鍵はデータと分けて管理**：鍵は運用者の Worker Secrets に保存されます。対応する鍵がなければ、データベースやストレージのコピーだけで暗号化された内容を復元できません。GitHub Actions がサーバー側の鍵を自動設定し、鍵を追加してローテーションしても過去の暗号文を読み取れます。
+- **自分のインスタンスを運用・監査**：招待、ユーザーグループ、会話の権限でアクセスを制御し、管理画面でメンバーの管理や運用統計の確認ができます。サーバー側で必要な権限を持つ運用者はインスタンスのデータを監査でき、必要に応じてチャットの内容にもアクセスできます。標準の管理画面には、メッセージ本文の閲覧・検索機能はありません。
+
+これはアプリケーション層の保存時暗号化であり、エンドツーエンド暗号化ではありません。アカウント、会話の関係、時刻、ファイル名などのメタデータは対象外で、既存の平文データは自動的に暗号化されません。
 
 > [!NOTE]
-> **これはサーバーサイド暗号化であり、エンドツーエンド暗号化ではありません。**
-> Worker はセッション権限を検証した後に内容を復号します。Cloudflare の実行環境と鍵を管理するデプロイ担当者は、引き続き信頼する必要があります。管理画面にメッセージ閲覧入口がないことは、デプロイ担当者が技術的に内容へアクセスできないことを意味しません。
->
-> Telegram ブリッジを有効にすると、転送されたメッセージも対応する Telegram 会話に入ります。
+> グループブリッジは引き続き全文を Telegram に同期します。個人通知は本文の先頭 8 Unicode 文字とログイン情報を含まない会話リンクのみを送り、添付ファイル名は表示しません。短いプレビューも平文であり、短文は全文が表示される場合があります。過去に送信した全文は自動撤回されません。EdgeChat 内の暗号化保存と Bot の `/chats` による DM 送信は維持されます。連携解除で通知と Bot からの送信を停止できます。
 
 <details>
 <summary><strong>鍵の管理とローテーションについて</strong></summary>
@@ -148,7 +153,7 @@ GitHub Actions はサーバーサイド暗号化の Worker Secrets を管理し�
 
 初回デプロイではこの値がそのまま採用されます。
 
-既存 Worker で自動的に増分ローテーションするには、`Deploy Worker` を手動実行し、`rotate_encryption_key` にチェックを入れます。ワークフローはバージョン付きの鍵 Secret を 1 つだけ追加し、active key ID を新しいバージョンへ切り替えます。すべての旧 Secret と旧 JSON 鍵リングは変更されません。新しいメッセージには新しい鍵を使用し、旧暗号文は各エンベロープの key ID に対応する鍵で復号します。
+既存 Worker で自動的に増分ローテーションするには、`00 Deploy Worker` を手動実行し、`rotate_encryption_key` にチェックを入れます。ワークフローはバージョン付きの鍵 Secret を 1 つだけ追加し、active key ID を新しいバージョンへ切り替えます。すべての旧 Secret と旧 JSON 鍵リングは変更されません。新しいメッセージには新しい鍵を使用し、旧暗号文は各エンベロープの key ID に対応する鍵で復号します。
 
 `apply_encryption_keyring` は手動で上書きするための予備の入口です。使用時は Repository Secret に完全な JSON 鍵リングを指定し、`keys` に履歴の暗号文から引き続き参照されるすべての旧 key ID を残したうえで、新しい鍵を追加し `activeKeyId` を更新する必要があります。
 
@@ -172,13 +177,25 @@ GitHub Actions はサーバーサイド暗号化の Worker Secrets を管理し�
 
 ## デプロイ
 
+既定のネイティブ R2 の設定手順は変わりません。特殊な用途では、任意の Secret 1 個で[カスタム S3 互換ストレージ](docs/s3-storage.md#english)を利用でき、公開バケットやブラウザー CORS は不要です。
+
 **初回ログイン：管理者の既定パスワードと公開登録はありません。schema SQL はアカウントを作成しません。** Actions では `EDGECHAT_ADMIN_USERNAME` / `EDGECHAT_ADMIN_PASSWORD` を Repository Secrets に設定し、手動デプロイでは管理者初期化 SQL を生成して実行してください。[初回管理者設定](docs/admin-bootstrap.md#english)にコマンドと設定漏れの対応を記載しています。ログイン後、管理者がユーザーや登録招待を作成します。
+
+デプロイテンプレートでは、Worker のログ保存、トレース、Issues、Workers Logpush を既定で無効にしています。手動更新、R2 バケット設定、リアルタイムの調査手順は[ログと課金の説明（英語）](docs/observability.md#logging-and-billing)を参照してください。
 
 ### GitHub Actions による自動デプロイ
 
+管理者パスワードを忘れた場合は、リポジトリの `EDGECHAT_ADMIN_PASSWORD` Secret を更新して `00 Deploy Worker` を再実行してください。毎回のデプロイでは Secret の値が優先され、変更時のみ旧セッションが無効になります。同じパスワードならセッションは維持され、権限昇格や凍結解除は行いません。[設定と復旧](docs/admin-bootstrap.md#english)を参照してください。
+
+メッセージの既定保持期間は **30 日間**です。期限を過ぎると毎日の定期処理で順次自動削除されます。`MESSAGE_RETENTION_DAYS` で変更でき、明示的な既存設定はアップグレード後も維持されます。削除済みメッセージは復元できません。
+
 デプロイとその後の更新には、リポジトリに組み込まれた GitHub Actions ワークフローの利用を推奨します。`Sync Upstream` は毎日 2 回確認し、コミット末尾の `EdgeChat-Update: stable` / `security` が付いた上流リリースをマージして明示的にデプロイを起動します。初回設定とトークン権限は[更新ガイド](https://echat.azora.top/en/guide/updating-fork)、`MESSAGE_RETENTION_DAYS` は[デプロイガイド](https://echat.azora.top/en/guide/actions-deploy)を参照してください。
 
-ドキュメントに従って Cloudflare の認証とリポジトリ設定を完了すると、`Deploy Worker` を手動実行できます。また、`master` または `main` ブランチにコードをプッシュしてデプロイをトリガーすることもできます。ワークフローファイルは `.github/workflows/deploy-worker.yml` です。
+Fork 後、自分のリポジトリの **Actions** を開き、GitHub の案内に従ってワークフローを有効にしてください。一覧の上部にある **`00 Deploy Worker`** を選択し、**`Run workflow`** をクリックします。`00` は名前順で上位に表示するための接頭辞として Fork に引き継がれ、元リポジトリのピン留め設定には依存しません。サイトのデプロイに他のワークフローの実行は不要です。
+
+ドキュメントに従って Cloudflare の認証とリポジトリ設定を完了すると、`00 Deploy Worker` を手動実行できます。また、`master` または `main` ブランチにコードをプッシュしてデプロイをトリガーすることもできます。ワークフローファイルは `.github/workflows/deploy-worker.yml` です。
+
+Workers のネイティブレート制限は既定で有効です。Cloudflare Turnstile のログイン認証は既定で無効で、管理画面の「連携 → ログイン認証」で有効化できます。Secret、手動デプロイの binding と旧クライアントの互換性は[設定ガイド](docs/login-verification.md)を参照してください。
 
 **[クイックスタート](https://echat.azora.top/guide/getting-started.html) · [GitHub Actions デプロイチュートリアル](https://echat.azora.top/guide/actions-deploy.html)**
 
@@ -207,7 +224,7 @@ Docker の説明は [DOCKER.md](DOCKER.md) を参照してください。
 
 現在、Room オフラインデータベース、WorkManager Outbox、FCM は含まれていません。アプリが停止してメッセージを受信できない場合、バックグラウンドでの即時通知は保証されません。
 
-ネイティブ `android/` Kotlin + Jetpack Compose クライアントは一時的に廃止され、既定のリリース版ではありません。ソース、API v1 契約、独立した CI は一時的に保持しています。
+旧 Jetpack Compose クライアントの開発は終了しました。サーバーは引き続き `/api/v1` を提供します。
 
 詳細は [Android クライアントドキュメント](https://echat.azora.top/guide/android.html) を参照してください。
 
@@ -282,7 +299,6 @@ Edgechat/
 │  ├─ migrations/        # データベースマイグレーション
 │  └─ src/               # API、認証、Durable Objects
 ├─ capacitor/            # Web UI ベースの Android クライアント
-├─ android/              # 一時的に保持されるネイティブ Android クライアント
 ├─ .github/workflows/    # 自動デプロイと CI
 ├─ wrangler.toml
 ├─ wrangler.demo.toml

@@ -17,6 +17,7 @@ function storageScanHandler() {
   let handler;
   const app = {
     get() {},
+    put() {},
     post(path, candidate) {
       if (path === '/api/admin/storage/scan') handler = candidate;
     },
@@ -73,11 +74,11 @@ test('one R2 page is aggregated without exposing object keys', () => {
   assert.equal('key' in items[0], false);
 });
 
-test('storage scan returns a structured 503 response when R2 is unavailable', async () => {
+test('storage scan returns a structured 503 response without any file storage', async () => {
   await assert.rejects(() => storageScanHandler()({
     env: {},
     req: { url: 'https://edgechat.example/api/admin/storage/scan' }
-  }), (error) => error.status === 503 && error.message === '当前部署没有绑定 R2，无法统计存储空间');
+  }), (error) => error.status === 503 && error.message === '当前部署没有可用的附件存储，无法统计存储空间');
 });
 
 test('paged summaries merge and include active zero-usage users', () => {

@@ -1,9 +1,9 @@
 <div align="center">
   <img src="Edgechat.jpg" alt="EdgeChat" width="640" />
 
-  <h3>自己的聊天空间，不必从维护服务器开始。</h3>
-  <p>基于 Cloudflare 的开源自部署团队聊天系统</p>
-  <p>实时群聊与私信 · Telegram 双向桥接 · 语音与文件 · 消息与附件服务端加密</p>
+  <h2>“遥遥领先”的Cloudflare聊天室</h2>
+  <p>开源自部署，搭建自己的聊天空间，不必维护服务器。</p>
+  <p>实时群聊与私信 · Telegram 双向桥接 · 语音与文件 · 消息与附件加密存储</p>
 
   <p>
     <img src="https://img.shields.io/github/license/aozorae/Edgechat?style=flat-square&color=blue" alt="license" />
@@ -20,6 +20,10 @@
     <a href="https://edgechat-demo.wcjxxgaq.workers.dev">在线演示</a> ·
     <a href="https://echat.azora.top/">项目文档</a> ·
     <a href="https://t.me/EdgeChatlounge">Telegram 社区</a>
+  </p>
+
+  <p>
+    <a href="https://trendshift.io/repositories/140939?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140939" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140939/daily?language=JavaScript" alt="aozorae%2FEdgechat | Trendshift" width="250" height="55" /></a>
   </p>
 </div>
 
@@ -78,11 +82,11 @@
   <tr>
     <td width="50%" valign="top">
       <b>🔐 消息与附件加密</b><br />
-      新消息正文和新上传附件使用 AES-256-GCM 服务端加密，密钥版本化管理，支持一键增量轮换，旧密文不受影响。
+      新消息正文和新上传附件使用 AES-256-GCM 加密存储；服务端密钥按版本管理，支持一键增量轮换，旧密文仍可读取。
     </td>
     <td width="50%" valign="top">
-      <b>🙈 后台不看正文</b><br />
-      管理员后台不提供任何消息正文的搜索或会话查看入口，只展示消息数量等聚合统计，把隐私边界做进产品里。
+      <b>数据与密钥自主掌控</b><br />
+      应用、数据库、文件存储与加密密钥均在你自己的 Cloudflare 账户中，无需把团队聊天托管到项目作者的服务器。
     </td>
   </tr>
   <tr>
@@ -98,7 +102,7 @@
   <tr>
     <td width="50%" valign="top">
       <b>🔔 Telegram 离线提醒</b><br />
-      成员可在设置中绑定 Bot，网页关闭时也能收到私信和 @ 提醒，且提醒中不包含消息正文，不泄露内容。
+      成员可在设置中绑定 Bot，接收仅含正文前 8 个字符及站内查看链接的私信和 @ 提醒。在 Bot 输入 /chats 后点选私聊联系人，即可回复提示发送文字，无需记忆用户 ID。
     </td>
     <td width="50%" valign="top">
       <b>🪟 全端一致的体验</b><br />
@@ -130,15 +134,16 @@
 
 ## 隐私与加密
 
-EdgeChat 对**新写入的消息正文和新上传的附件**使用 AES-256-GCM 服务端静态加密。历史明文数据保持原状，读取时兼容新旧数据，不会在部署或后台任务中批量回填加密。
+EdgeChat 面向自己搭建和运营聊天室的部署者。**站点、聊天数据与加密密钥由你控制**，无需把消息交给 EdgeChat 项目方托管。由你决定邀请谁、成员能访问哪些会话，以及如何管理和审计自己的实例。
 
-管理员后台不提供群组或私信消息正文的查看入口，仍可查看消息数量等聚合统计。
+- **新消息与附件加密存储**：新消息正文和新上传的附件使用 AES-256-GCM 加密后存储。消息正文由 Worker 加密；启用浏览器直传时，附件在浏览器内加密后再上传。
+- **服务端密钥单独管理**：密钥保存在你的 Worker Secrets 中。仅有数据库或存储副本，没有对应密钥，就无法还原已加密的内容。GitHub Actions 自动配置服务端密钥，增量轮换后仍可读取旧密文。
+- **管理和审计自己的实例**：你可以通过邀请、用户组和会话权限控制访问，并通过后台管理成员、查看运营统计。拥有相应服务端权限的部署者可以审计实例内的数据，包括在需要时访问聊天内容；默认管理后台没有消息正文的查看或搜索入口。
+
+这是应用层的存储加密，不是端到端加密。账号、会话关系、时间和文件名等元数据不在上述加密范围内，历史明文不会自动补加密。
 
 > [!NOTE]
-> **这是服务端加密，不是端到端加密。**
-> Worker 在通过会话权限校验后解密内容，Cloudflare 运行环境和掌握密钥的部署方仍需要被信任。后台没有消息查看入口，不代表部署者在技术上无法访问内容。
->
-> 开启 Telegram 桥接后，被转发的消息也会进入对应的 Telegram 会话。
+> Telegram 群组桥接仍将完整消息同步到 Telegram；私人通知仅发送正文前 8 个 Unicode 字符及无登录凭据的会话链接，附件不显示名称。短预览仍是明文，短消息可能完整显示，已发送的旧全文副本不会自动撤回；站内仍采用服务端加密存储。私人通知可单独关闭，解绑可同时停止通知与 Bot 私聊发送。
 
 <details>
 <summary><strong>密钥管理与轮换说明</strong></summary>
@@ -157,7 +162,7 @@ GitHub Actions 会管理服务端加密 Worker Secrets。首次部署时，如�
 
 首次部署会直接采用该值。
 
-已有 Worker 需要自动增量轮换时，手动运行 `Deploy Worker` 并勾选 `rotate_encryption_key`。工作流只新增一个版本化密钥 Secret，并把 active key ID 切换到新版本；所有旧 Secret 和旧 JSON 密钥环都保持不变。新消息使用新密钥，旧密文继续使用各自信封中的 key ID 解密。
+已有 Worker 需要自动增量轮换时，手动运行 `00 Deploy Worker` 并勾选 `rotate_encryption_key`。工作流只新增一个版本化密钥 Secret，并把 active key ID 切换到新版本；所有旧 Secret 和旧 JSON 密钥环都保持不变。新消息使用新密钥，旧密文继续使用各自信封中的 key ID 解密。
 
 `apply_encryption_keyring` 是备用的手动覆盖入口。使用时，Repository Secret 中必须是完整 JSON 密钥环，`keys` 需要保留所有仍被历史密文引用的旧 key ID，再增加新 key 并更新 `activeKeyId`。
 
@@ -181,13 +186,25 @@ GitHub Actions 会管理服务端加密 Worker Secrets。首次部署时，如�
 
 ## 部署
 
+文件默认使用原生 R2，配置步骤不变。特殊情况下可用单个可选 Secret 接入[自定义 S3 兼容存储](docs/s3-storage.md)，无需公开桶或配置 CORS。
+
 **首次登录：没有默认管理员密码，建表 SQL 不会创建账号，也不开放公开注册。** Actions 部署请配置 `EDGECHAT_ADMIN_USERNAME` / `EDGECHAT_ADMIN_PASSWORD` Repository Secrets；手动部署请生成并执行管理员初始化 SQL。完整命令及漏配处理见[首次管理员初始化](docs/admin-bootstrap.md)。管理员登录后可创建用户或注册邀请。
+
+**Cloudflare 日志计费**：Worker 默认关闭持久化日志、追踪、Issues 和 Workers Logpush。已有手动部署、R2 桶日志及实时排障见[日志与计费说明](docs/observability.md)。
 
 ### GitHub Actions 自动部署
 
+管理员忘记密码时，更新仓库的 `EDGECHAT_ADMIN_PASSWORD` Secret 并重新运行 `00 Deploy Worker` 即可恢复。每次部署以该 Secret 为准；密码改变会使旧会话失效，同密码不影响会话，不会自动提权或解封。详见[管理员初始化与密码恢复](docs/admin-bootstrap.md)。
+
+消息默认保留 **30 天**，超过保留期后由每日定时任务分批自动删除；`MESSAGE_RETENTION_DAYS` 可自定义，已有显式配置不会因升级改变，已删除消息无法恢复。
+
 推荐使用仓库内置的 GitHub Actions 工作流进行部署和后续更新。`Sync Upstream` 每天检查两次，仅自动合并带 `EdgeChat-Update: stable` / `security` 尾行标记的上游发布并显式触发部署；首次启用、同步令牌及 `MESSAGE_RETENTION_DAYS` 配置见[自动更新说明](docs/auto-update.md)。
 
-按照文档完成 Cloudflare 授权与仓库配置后，可以手动运行 `Deploy Worker`，也可以通过向 `master` 或 `main` 分支推送代码触发部署。工作流文件为 `.github/workflows/deploy-worker.yml`。
+Fork 后首次进入自己的仓库 `Actions` 页面，先按 GitHub 提示启用工作流，再选择列表靠前的 **`00 Deploy Worker`** 并点击 **`Run workflow`**。`00` 前缀随 Fork 继承，用于默认名称排序，不依赖主仓的置顶设置；部署网站无需运行其他工作流。
+
+按照文档完成 Cloudflare 授权与仓库配置后，可以手动运行 `00 Deploy Worker`，也可以通过向 `master` 或 `main` 分支推送代码触发部署。工作流文件为 `.github/workflows/deploy-worker.yml`。
+
+登录默认启用 Workers 原生限流；可选的 Cloudflare Turnstile 登录验证默认关闭，在后台「集成 → 登录验证」开启。配置 Secret、手动部署 binding 和旧客户端兼容边界见[登录验证与限流](docs/login-verification.md)。
 
 **[快速开始](https://echat.azora.top/guide/getting-started.html) · [GitHub Actions 部署教程](https://echat.azora.top/guide/actions-deploy.html)**
 
@@ -216,7 +233,7 @@ Docker 相关说明见 [DOCKER.md](DOCKER.md)。
 
 当前不包含 Room 离线数据库、WorkManager Outbox 或 FCM；应用停止接收消息时，不承诺后台即时通知。
 
-原生 `android/` Kotlin + Jetpack Compose 客户端暂时弃用，不再作为默认发行版。源码、API v1 契约与独立 CI 暂时保留。
+旧版 Jetpack Compose 客户端已退役。服务端继续提供 `/api/v1`。
 
 完整说明见 [Android 客户端文档](https://echat.azora.top/guide/android.html)。
 
@@ -291,7 +308,6 @@ Edgechat/
 │  ├─ migrations/        # 数据库迁移
 │  └─ src/               # API、认证与 Durable Objects
 ├─ capacitor/            # 基于 Web UI 的 Android 客户端
-├─ android/              # 暂时保留的原生 Android 客户端
 ├─ .github/workflows/    # 自动部署与 CI
 ├─ wrangler.toml
 ├─ wrangler.demo.toml

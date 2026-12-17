@@ -1,4 +1,6 @@
 import { Hono } from 'hono';
+import { registerDirectUploads } from './api/direct-uploads.ts';
+import { isValidNewUsername, USERNAME_RULE_ERROR } from '../../shared/username.ts';
 import { cors } from 'hono/cors';
 import {
   deleteSession,
@@ -25,6 +27,8 @@ import { registerMaintenanceRoutes } from './api/maintenance.ts';
 import { registerStealthRoutes } from './api/stealth.ts';
 import { createSiteEntry } from './stealth/entry.ts';
 import { loginWithPassword } from './login.ts';
+import { enforceRateLimit, verifyLoginSecurity } from './login-security.ts';
+import { registerLoginVerificationPublicRoutes, registerLoginVerificationRoutes } from './api/login-verification.ts';
 import { sessionCookie } from './session-cookie.ts';
 import { registerInstanceBridgePublicRoutes, registerInstanceBridgeRoutes } from './api/instance-bridge.ts';
 import { InstanceBridge } from './do/InstanceBridge.ts';
@@ -53,7 +57,6 @@ import { Scheduler } from './do/Scheduler.js';
 import { UserInbox } from './do/UserInbox.js';
 import { forwardInboxConnection, forwardRoomConnection } from './do-bridge.js';
 import { runScheduledGc } from './gc.js';
-import { isUserDisabled } from './user-status.js';
 import { updateCurrentDeviceSessionVersion } from './mobile-session.js';
 import {
   errorCodeForStatus,
@@ -83,6 +86,13 @@ app.use('/api/*', cors({
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 }));
 
+app.use('/api/*', async (c, next) => {
+  if (c.req.method !== 'OPTIONS' && !new URL(c.req.url).pathname.startsWith('/api/integrations/')) {
+    await enforceRateLimit(c.env.API_RATE_LIMITER, c.req.raw);
+  }
+  await next();
+});
+
 app.get('/api/health', (c) => c.json({ ok: true }));
 
 app.get('/api/site', async (c) => {
@@ -92,6 +102,7 @@ app.get('/api/site', async (c) => {
 
 registerTelegramPublicRoutes(app);
 registerInstanceBridgePublicRoutes(app);
+registerLoginVerificationPublicRoutes(app);
 
 app.get('/api/register-links/:token', async (c) => {
   const token = String(c.req.param('token') || '').trim();
@@ -129,6 +140,7 @@ app.post('/api/register-links/:token/register', async (c) => {
   if (!username || !password) {
     return errorResponse('用户名和密码不能为空');
   }
+  if (!isValidNewUsername(username)) return errorResponse(USERNAME_RULE_ERROR);
   if (isConfiguredAdminUsername(c.env, username)) {
     return errorResponse('该用户名不可用于邀请注册');
   }
@@ -160,6 +172,7 @@ app.post('/api/auth/login', async (c) => {
     return errorResponse('请输入用户名和密码');
   }
 
+  await verifyLoginSecurity(c.env, c.req.raw, payload.turnstileToken);
   const session = await loginWithPassword(c.env, username, password, c.req.raw);
   if (!session) {
     return errorResponse('账号或密码错误', 401);
@@ -175,34 +188,13 @@ app.post('/api/auth/login', async (c) => {
 registerV1Routes(app);
 
 app.use('/api/*', authMiddleware);
+registerDirectUploads(app);
 registerLoginNetworkRoutes(app);
 
 app.get('/api/auth/session', async (c) => {
   const session = c.get('session');
-  const user = await c.env.DB.prepare(
-    `SELECT display_name, avatar_key, bio, is_disabled, disabled_until
-     FROM users
-     WHERE id = ?
-       AND deleted_at IS NULL
-     LIMIT 1`
-  )
-    .bind(session.userId)
-    .all();
-
-  if (!user.results[0] || isUserDisabled(user.results[0])) {
-    await deleteSession(c.env, session.token);
-    return errorResponse('账号已不可用', 401);
-  }
-
-  const freshSession = {
-    ...session,
-    displayName: user.results[0].display_name,
-    bio: user.results[0].bio,
-    avatarUrl: user.results[0].avatar_key ? `/files/${encodeURIComponent(user.results[0].avatar_key)}` : ''
-  };
-  await putSession(c.env, freshSession);
   c.header('Set-Cookie', sessionCookie(c.req.raw, session.token));
-  return c.json({ session: freshSession });
+  return c.json({ session });
 });
 
 app.post('/api/auth/logout', async (c) => {
@@ -275,7 +267,7 @@ app.get('/api/users', async (c) => {
 
 app.get('/api/bootstrap', async (c) => {
   const session = c.get('session');
-  await ensureGeneralChannelMembership(c.env.DB, session.userId);
+  // schema/迁移负责历史回填，建号路径与触发器负责新增成员；初始化不再重复写入。
   const [users, channels, dms] = await Promise.all([
     listActiveUsers(c.env.DB, session.userId),
     listVisibleChannels(c.env.DB, session.userId),
@@ -300,6 +292,7 @@ registerRbacRoutes(app);
 registerStorageRoutes(app);
 registerMaintenanceRoutes(app);
 registerStealthRoutes(app);
+registerLoginVerificationRoutes(app);
 registerTelegramAdminRoutes(app);
 registerTelegramNotificationRoutes(app);
 registerInstanceBridgeRoutes(app);
@@ -341,6 +334,7 @@ app.onError((error, c) => {
   console.error(error);
   const isV1 = new URL(c.req.url).pathname.startsWith('/api/v1/');
   if (error instanceof ApiError) {
+    if (error.status === 429) c.header('Retry-After', '60');
     if (isV1) {
       return v1ErrorResponse(error.code, error.message, error.status);
     }

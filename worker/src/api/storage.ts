@@ -2,6 +2,9 @@ import { runAuthorizedBatch } from '../rbac/authorization.ts';
 import { ApiError } from '../errors.js';
 import { summarizeR2Objects } from '../storage-statistics.js';
 import { listStorageOwners } from '../data/users.js';
+import { getObjectStorage, usesDurableFileStore } from '../storage/index.ts';
+import { MIB, uploadLimits } from '../storage/direct-config.ts';
+import { parseJsonRequest } from '../utils.js';
 
 async function saveSnapshot(db, authorizationContext, snapshot) {
   await runAuthorizedBatch(db, authorizationContext, [db.prepare(`INSERT INTO site_settings (setting_key, setting_value)
@@ -29,10 +32,21 @@ async function scanDurableObjectStorage(db) {
 export function registerStorageRoutes(app) {
   app.get('/api/admin/storage', async (c) => {
     const row = await c.env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'admin_storage_snapshot'").first();
-    return c.json(row ? JSON.parse(row.setting_value) : { items: [], users: [], scannedAt: null });
+    const snapshot = row ? JSON.parse(row.setting_value) : { items: [], users: [], scannedAt: null };
+    return c.json({ ...snapshot, limits: await uploadLimits(c.env) });
+  });
+  app.put('/api/admin/storage/limit', async c => {
+    const { bytes } = await parseJsonRequest(c.req.raw);
+    const { maximum } = await uploadLimits(c.env);
+    if (!Number.isInteger(bytes / MIB) || bytes < MIB || bytes > maximum) throw new ApiError('文件大小限制无效');
+    await c.env.DB.prepare(`INSERT INTO site_settings(setting_key, setting_value) VALUES ('max_upload_bytes', ?)
+      ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = CURRENT_TIMESTAMP`).bind(String(bytes)).run();
+    return c.json({ limits: await uploadLimits(c.env) });
   });
   app.post('/api/admin/storage/scan', async (c) => {
-    if (!c.env.FILES && !c.env.FILE_STORE) throw new ApiError('当前部署没有绑定 R2，无法统计存储空间', 503);
+    const durable = usesDurableFileStore(c.env);
+    const storage = durable ? undefined : getObjectStorage(c.env);
+    if (!durable && !storage) throw new ApiError('当前部署没有可用的附件存储，无法统计存储空间', 503);
     const cursor = c.req.query('cursor') || '';
     const key = `storage-scan:${c.get('session').userId}`;
     let state = cursor ? JSON.parse(await c.env.SESSIONS.get(key) || 'null') : null;
@@ -45,14 +59,14 @@ export function registerStorageRoutes(app) {
       });
       state = { pages: 0, items: {}, users: await listStorageOwners(db) };
     }
-    if (c.env.FILE_STORE) {
+    if (!storage) {
       if (cursor) throw new ApiError('扫描游标无效或超过单次扫描范围', 400);
       const items = await scanDurableObjectStorage(db);
       const snapshot = { items, users: state.users, scannedAt: new Date().toISOString() };
       await saveSnapshot(db, c.get('authorizationContext'), snapshot);
       return c.json({ items, users: state.users, scannedObjects: items.reduce((sum, item) => sum + item.objectCount, 0), truncated: false, cursor: null });
     }
-    const listed = await c.env.FILES.list({ limit: 1000, ...(cursor ? { cursor } : {}), include: [] });
+    const listed = await storage.list({ limit: 1000, ...(cursor ? { cursor } : {}), include: [] });
     const items = summarizeR2Objects(listed.objects);
     for (const item of items) {
       const previous = state.items[item.ownerKey];

@@ -7,12 +7,12 @@ import {
   UPLOAD_STORAGE_CAPACITY_ERROR,
 } from '../worker/src/api/upload.js';
 import {
-  deleteStoredFile,
   fileStoreShardName,
   getStoredFile,
-  hasFileStorage,
   putStoredFile,
 } from '../worker/src/file-storage.js';
+import { getFileStorage, hasFileStorage } from '../worker/src/storage/index.ts';
+import { directEnabled, uploadLimits } from '../worker/src/storage/direct-config.ts';
 
 function harness() {
   const values = new Map();
@@ -37,18 +37,35 @@ function harness() {
   return { env: { FILE_STORE: namespace }, names, values };
 }
 
-test('Durable Object attachment storage round-trips and deletes encrypted bytes', async () => {
+test('unified storage routes existing Durable Object attachments through read, write and delete', async () => {
   const h = harness();
   const key = '42/1792214400000-example.bin';
   const source = Uint8Array.from([9, 8, 7, 6]);
   assert.equal(hasFileStorage(h.env), true);
+  // The existing bucket binding must not redirect files away from their shard.
+  const env = { ...h.env, FILES: {} };
+  const storage = getFileStorage(env);
   await putStoredFile(h.env, key, source);
-  const stored = await getStoredFile(h.env, key);
+  const stored = await storage.get(key);
   assert.deepEqual(new Uint8Array(await stored.arrayBuffer()), source);
   assert.equal(stored.uploaded instanceof Date, true);
   assert.deepEqual(h.names, ['user:42:2026-10-17', 'user:42:2026-10-17']);
-  await deleteStoredFile(h.env, key);
+  await storage.delete(key);
   assert.equal(await getStoredFile(h.env, key), null);
+  await storage.put(key, source);
+  assert.deepEqual(new Uint8Array(await (await getStoredFile(h.env, key)).arrayBuffer()), source);
+});
+
+test('Durable Object deployments cannot advertise a larger upload or switch to direct R2', async () => {
+  const { env } = harness();
+  Object.assign(env, {
+    FILES: {},
+    EDGECHAT_R2_DIRECT: 'configured',
+    EDGECHAT_FILE_WRAPPING: 'configured',
+    DB: { prepare: () => ({ first: async () => ({ setting_value: '20971520' }) }) },
+  });
+  assert.equal(directEnabled(env), false);
+  assert.deepEqual(await uploadLimits(env), { bytes: 1310720, proxyBytes: 1310720, maximum: 1310720 });
 });
 
 test('Durable Object attachment storage rejects direct oversized writes', async () => {
